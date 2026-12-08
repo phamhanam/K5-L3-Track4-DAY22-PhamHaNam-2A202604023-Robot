@@ -126,8 +126,25 @@ def backproject(depth, K):
     Pixel (v, u) with depth z maps to x = (u - cx) z / fx, y = (v - cy) z / fy, z.
     Points are returned in row-major pixel order.
     """
-    # TODO 1: write your code here (see README).
-    raise NotImplementedError("TODO 1")
+    depth = np.asarray(depth, dtype=np.float64)
+    K = np.asarray(K, dtype=np.float64)
+    H, W = depth.shape
+
+    fx, fy = K[0, 0], K[1, 1]
+    cx, cy = K[0, 2], K[1, 2]
+
+    valid = np.isfinite(depth) & (depth > 0.0)
+    z = depth[valid]
+
+    u_grid = np.broadcast_to(np.arange(W, dtype=np.float64)[None, :], (H, W))
+    v_grid = np.broadcast_to(np.arange(H, dtype=np.float64)[:, None], (H, W))
+
+    u = u_grid[valid]
+    v = v_grid[valid]
+
+    x = (u - cx) * z / fx
+    y = (v - cy) * z / fy
+    return np.stack((x, y, z), axis=-1)
 
 
 def project_points(points_cam, K, shape):
@@ -136,8 +153,33 @@ def project_points(points_cam, K, shape):
     Only points with z > 0 are used; u = round(fx x / z + cx), v = round(fy y / z + cy) must fall
     inside the image.
     """
-    # TODO 2: write your code here (see README).
-    raise NotImplementedError("TODO 2")
+    H, W = int(shape[0]), int(shape[1])
+    depth = np.full((H, W), np.inf, dtype=np.float64)
+
+    pts = np.asarray(points_cam, dtype=np.float64)
+    if pts.size == 0:
+        return np.zeros((H, W), dtype=np.float64)
+
+    K = np.asarray(K, dtype=np.float64)
+    fx, fy = K[0, 0], K[1, 1]
+    cx, cy = K[0, 2], K[1, 2]
+
+    x, y, z = pts[:, 0], pts[:, 1], pts[:, 2]
+    valid = np.isfinite(x) & np.isfinite(y) & np.isfinite(z) & (z > 0.0)
+    if not np.any(valid):
+        return np.zeros((H, W), dtype=np.float64)
+
+    x, y, z = x[valid], y[valid], z[valid]
+
+    u = np.round(fx * (x / z) + cx).astype(np.int64)
+    v = np.round(fy * (y / z) + cy).astype(np.int64)
+
+    in_bounds = (u >= 0) & (u < W) & (v >= 0) & (v < H)
+    if np.any(in_bounds):
+        np.minimum.at(depth, (v[in_bounds], u[in_bounds]), z[in_bounds])
+
+    depth[np.isinf(depth)] = 0.0
+    return depth
 
 
 def sparse_lidar_like(depth, K, row_step=6, col_step=2):
